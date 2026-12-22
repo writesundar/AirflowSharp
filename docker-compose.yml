@@ -1,0 +1,39 @@
+services:
+  airflow:
+    image: apache/airflow:3.4.1
+    container_name: airflow-csharp-demo
+    command: standalone
+    ports:
+      - "8080:8080"
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_FOLDER: "/opt/airflow/dags"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+      AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "5"
+      AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_CONFIG_LIST: >-
+        [
+          {
+            "name": "dags-folder",
+            "classpath": "airflow.dag_processing.bundles.local.LocalDagBundle",
+            "kwargs": {"path": "/opt/airflow/dags"}
+          },
+          {
+            "name": "csharp-task-handlers",
+            "classpath": "airflow.dag_processing.bundles.local.LocalDagBundle",
+            "kwargs": {"path": "/opt/airflow/bundles"}
+          }
+        ]
+      AIRFLOW__SDK__COORDINATORS: >-
+        {
+          "csharp": {
+            "classpath": "airflow.sdk.coordinators.executable.ExecutableCoordinator",
+            "kwargs": {
+              "task_handler_bundle_name": "csharp-task-handlers",
+              "task_startup_timeout": 15.0
+            }
+          }
+        }
+      AIRFLOW__SDK__QUEUE_TO_COORDINATOR: '{"csharp": "csharp"}'
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - ./bundles:/opt/airflow/bundles:ro

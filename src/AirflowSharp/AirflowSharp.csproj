@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>13</LangVersion>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+    <PackageId>AirflowSharp</PackageId>
+    <AssemblyName>AirflowSharp</AssemblyName>
+    <RootNamespace>AirflowSharp</RootNamespace>
+    <Description>C# Task SDK for Apache Airflow 3.4+. Author 100% pure C# Airflow DAGs or implement @task.stub handlers for Python DAGs with XComs, Variables, Connections, and structured logging.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

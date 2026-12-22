@@ -1,0 +1,11 @@
+bin/
+obj/
+artifacts/
+bundles/csharp-tasks-app/
+csharp-dags/csharp-native-dag-app/
+.vs/
+*.user
+*.suo
+__pycache__/
+*.pyc
+.venv/

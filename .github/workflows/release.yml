@@ -1,0 +1,102 @@
+name: Build & Auto-Release
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  build-test-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Determine package version & release tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+            IS_PRERELEASE="false"
+            RELEASE_NAME="AirflowSharp ${TAG}"
+          else
+            VERSION="0.1.${GITHUB_RUN_NUMBER}"
+            TAG="v${VERSION}"
+            IS_PRERELEASE="false"
+            RELEASE_NAME="AirflowSharp ${TAG} (auto-build)"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "release_name=${RELEASE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Using version=${VERSION}, tag=${TAG}"
+
+      - name: Restore & Test
+        run: dotnet test AirflowSharp.sln -c Release --verbosity normal
+
+      - name: Pack NuGet packages
+        run: |
+          mkdir -p ./artifacts
+          dotnet pack src/AirflowSharp/AirflowSharp.csproj -c Release -p:Version="${{ steps.meta.outputs.version }}" -o ./artifacts
+          dotnet pack src/AirflowSharp.Pack/AirflowSharp.Pack.csproj -c Release -p:Version="${{ steps.meta.outputs.version }}" -o ./artifacts
+          ls -la ./artifacts
+
+      - name: Upload workflow build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: airflowsharp-packages-${{ steps.meta.outputs.version }}
+          path: ./artifacts/*
+
+      - name: Publish GitHub Release with NuGet packages
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          TITLE="${{ steps.meta.outputs.release_name }}"
+          NOTES=$(cat <<EOF
+          Automated build for commit \`${GITHUB_SHA::7}\`.
+
+          ### Packages Included
+          - \`AirflowSharp.${{ steps.meta.outputs.version }}.nupkg\` (C# Task SDK for Apache Airflow 3.4+)
+          - \`AirflowSharp.Pack.${{ steps.meta.outputs.version }}.nupkg\` (\`airflowsharp-pack\` CLI bundle packer)
+          - Symbol packages (\`.snupkg\`)
+
+          ### Install Locally from Release Assets
+          \`\`\`bash
+          # Download .nupkg files to ./pkgs, then:
+          dotnet add package AirflowSharp --source ./pkgs --version ${{ steps.meta.outputs.version }}
+          dotnet tool install -g AirflowSharp.Pack --add-source ./pkgs --version ${{ steps.meta.outputs.version }}
+          \`\`\`
+          EOF
+          )
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" ./artifacts/* --clobber
+          else
+            gh release create "$TAG" ./artifacts/* \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --target "${GITHUB_SHA}"
+          fi
+
+      - name: Push to NuGet.org (when NUGET_API_KEY secret is set)
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.NUGET_API_KEY != ''
+        run: |
+          dotnet nuget push "./artifacts/*.nupkg" \
+            --source https://api.nuget.org/v3/index.json \
+            --api-key "${{ secrets.NUGET_API_KEY }}" \
+            --skip-duplicate

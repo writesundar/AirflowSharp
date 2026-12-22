@@ -1,0 +1,28 @@
+# Compiles the C# stub task handlers to a self-contained NativeAOT Linux x64 binary
+# and packs it with Airflow 3.4's AFBNDL01 executable bundle trailer.
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends clang zlib1g-dev python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY src/Airflow.TaskSdk/ src/Airflow.TaskSdk/
+COPY src/CSharpTasks/ src/CSharpTasks/
+COPY tools/pack_bundle.py tools/pack_bundle.py
+
+RUN dotnet publish src/CSharpTasks/CSharpTasks.csproj \
+    -c Release \
+    -r linux-x64 \
+    -p:PublishAot=true \
+    -p:StripSymbols=true \
+    -o /out
+
+RUN python3 tools/pack_bundle.py \
+    --binary /out/CSharpTasks \
+    --output /bundle/csharp-tasks \
+    --dag-id csharp_stub_demo \
+    --schema-version 2026-12-01
+
+FROM scratch AS export
+COPY --from=build /bundle/csharp-tasks /csharp-tasks

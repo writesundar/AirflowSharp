@@ -1,0 +1,5 @@
+# This bundle holds C# task-handler executable binaries for Python @task.stub DAGs.
+# Ignoring files here stops the DAG processor from trying to parse handler-only
+# binaries as native DAGs, while ExecutableCoordinator still scans this bundle
+# to run stub tasks.
+*
